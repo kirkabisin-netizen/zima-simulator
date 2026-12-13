@@ -1,4 +1,3 @@
-
 name: Build Android APK
 
 on:
@@ -18,30 +17,54 @@ jobs:
         with:
           node-version: 22
 
-      - name: Setup Java 21
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
+          distribution: temurin
           java-version: '21'
+
+      - name: Clean old files
+        run: |
+          rm -rf www android node_modules package.json package-lock.json
 
       - name: Install dependencies
         run: |
-          rm -rf www android node_modules package.json package-lock.json
-          mkdir -p www
           npm init -y
           npm install three@0.128.0 @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
 
       - name: Prepare web files
         run: |
+          mkdir -p www
           cp node_modules/three/build/three.min.js www/three.min.js
-          cp index-fixed.html www/index.html
+          cp index-debug.html www/index.html
 
       - name: Initialize Capacitor
         run: |
           npx cap init "Moscow Walk" "com.moscow.walksim" --web-dir www
           npx cap add android
+
+      - name: Configure Android
+        run: |
           sed -i 's/android:exported="true"/android:exported="true" android:screenOrientation="landscape"/g' android/app/src/main/AndroidManifest.xml
           npx cap sync android
+
+      - name: Configure Gradle repositories
+        run: |
+          mkdir -p ~/.gradle
+          cat > ~/.gradle/init.gradle <<'EOF'
+          allprojects {
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+              buildscript {
+                  repositories {
+                      google()
+                      mavenCentral()
+                  }
+              }
+          }
+          EOF
 
       - name: Build APK
         run: |
