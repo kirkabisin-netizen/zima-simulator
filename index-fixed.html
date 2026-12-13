@@ -1,0 +1,1453 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Вечерняя Москва — Симулятор прогулки</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #0a0e17; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #f0f4f8; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+  #hud {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  }
+
+  .hud-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .hud-top-left { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; pointer-events: auto; max-width: 52%; }
+  .hud-top-right { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; pointer-events: auto; max-width: 48%; }
+
+  .pill {
+    background: rgba(14, 20, 32, 0.82);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 10px;
+    padding: 6px 11px;
+    font-size: 12.5px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.35);
+  }
+  .badge-ticket { padding: 2px 6px; border-radius: 5px; font-weight: 600; font-size: 11px; }
+  .ticket-yes { background: rgba(46, 204, 113, 0.25); color: #58e68d; border: 1px solid rgba(46, 204, 113, 0.45); }
+  .ticket-no { background: rgba(231, 76, 60, 0.22); color: #ff7b6b; border: 1px solid rgba(231, 76, 60, 0.4); }
+
+  .btn {
+    background: rgba(20, 28, 44, 0.88);
+    backdrop-filter: blur(8px);
+    color: #fff;
+    border: 1px solid rgba(255,255,255,0.22);
+    border-radius: 10px;
+    padding: 8px 12px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.08s, background 0.15s;
+    pointer-events: auto;
+    touch-action: manipulation;
+  }
+  .btn:active { transform: scale(0.95); background: rgba(45, 65, 100, 0.95); }
+  .btn-accent { background: rgba(34, 98, 178, 0.92); border-color: rgba(110, 175, 255, 0.5); }
+
+  .hud-center { align-self: center; display: flex; flex-direction: column; align-items: center; gap: 6px; max-width: 85%; text-align: center; }
+  #toast {
+    background: rgba(12, 18, 28, 0.92);
+    border: 1px solid rgba(255,255,255,0.22);
+    padding: 8px 14px;
+    border-radius: 10px;
+    font-size: 13px;
+    opacity: 0;
+    transition: opacity 0.25s;
+    pointer-events: none;
+  }
+  #toast.show { opacity: 1; }
+
+  #action-bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; pointer-events: auto; }
+
+  .hud-bottom { display: flex; justify-content: space-between; align-items: flex-end; width: 100%; }
+  #joystick-zone {
+    width: 116px;
+    height: 116px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.09);
+    border: 1.5px solid rgba(255,255,255,0.28);
+    position: relative;
+    pointer-events: auto;
+    touch-action: none;
+  }
+  #joystick-knob {
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.52);
+    position: absolute;
+    left: 33px;
+    top: 33px;
+    pointer-events: none;
+  }
+
+  .mobile-controls-right {
+    display: flex;
+    gap: 8px;
+    align-items: flex-end;
+    pointer-events: auto;
+    margin-right: 135px;
+  }
+  .touch-pad-btn {
+    width: 58px;
+    height: 58px;
+    border-radius: 14px;
+    background: rgba(20, 28, 44, 0.85);
+    border: 1.5px solid rgba(255,255,255,0.26);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 600;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    pointer-events: auto;
+    touch-action: manipulation;
+  }
+  .touch-pad-btn.active { background: rgba(34, 98, 178, 0.94); border-color: #7ab8ff; }
+  .touch-pad-btn:active { transform: scale(0.94); }
+
+  #crosshair { position: fixed; left: 50%; top: 50%; width: 5px; height: 5px; background: rgba(255,255,255,0.45); border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; z-index: 9; }
+
+  #overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(7, 10, 17, 0.88);
+    backdrop-filter: blur(10px);
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 14px;
+  }
+  .modal {
+    background: #121824;
+    border: 1px solid rgba(255,255,255,0.16);
+    border-radius: 16px;
+    padding: 18px 22px;
+    max-width: 520px;
+    width: 100%;
+    max-height: 92vh;
+    overflow-y: auto;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.65);
+    text-align: center;
+  }
+  .modal h1 { font-size: 20px; margin-bottom: 6px; font-weight: 700; }
+  .modal p { font-size: 13px; color: #b7c2d4; line-height: 1.4; margin-bottom: 12px; }
+  .controls-grid {
+    text-align: left;
+    background: rgba(255,255,255,0.04);
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 12px;
+    color: #cfd8e6;
+    margin-bottom: 14px;
+    line-height: 1.5;
+  }
+  .modal-btns { display: flex; flex-direction: column; gap: 8px; }
+
+  @media (max-height: 460px) {
+    .hud-top { gap: 4px; }
+    .pill, .btn { padding: 5px 9px; font-size: 11.5px; }
+    #joystick-zone { width: 98px; height: 98px; }
+    #joystick-knob { width: 38px; height: 38px; left: 28px; top: 28px; }
+    .touch-pad-btn { width: 52px; height: 52px; font-size: 10px; }
+    .mobile-controls-right { margin-right: 115px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="crosshair"></div>
+
+<div id="hud">
+  <div class="hud-top">
+    <div class="hud-top-left">
+      <div class="pill">
+        <span id="hud-time">21:15</span>
+        <span>•</span>
+        <span id="hud-money">120 ₽</span>
+        <span id="hud-ticket" class="badge-ticket ticket-no">Нет «Единого»</span>
+      </div>
+      <div class="pill" style="font-size:11.5px; color:#c8d4e8;">
+        <span id="hud-location">Район: Сталинский проспект</span>
+      </div>
+    </div>
+    <div class="hud-top-right">
+      <button type="button" class="btn" id="btn-phone">📱 Телефон</button>
+      <button type="button" class="btn btn-accent" id="btn-mom">💬 Маме</button>
+      <button type="button" class="btn" id="btn-pause">⏸ Пауза</button>
+    </div>
+  </div>
+
+  <div class="hud-center">
+    <div id="toast"></div>
+    <div id="action-bar"></div>
+  </div>
+
+  <div class="hud-bottom">
+    <div id="joystick-zone"><div id="joystick-knob"></div></div>
+    <div class="mobile-controls-right">
+      <button type="button" class="touch-pad-btn" id="btn-action-pad"><span>✋</span><span>Действие</span></button>
+      <button type="button" class="touch-pad-btn" id="btn-crouch"><span>🧎</span><span>Присесть</span></button>
+      <button type="button" class="touch-pad-btn" id="btn-sprint"><span>🏃</span><span>Бег</span></button>
+    </div>
+  </div>
+</div>
+
+<div id="overlay">
+  <div class="modal">
+    <h1 id="modal-title">Вечерняя Москва</h1>
+    <p id="modal-desc">Свободная прогулка по заснеженным кварталам: сталинки, панельки, киоски, автобус ПАЗ-3205 и пригородные поезда ЭД4М и ЭП2Д.</p>
+    <div class="controls-grid">
+      <b>Управление на телефоне (горизонтально):</b><br>
+      • <b>Левый стик</b> — ходьба, <b>свайп по правой части экрана</b> — обзор камеры<br>
+      • <b>Действие</b> — войти/выйти из транспорта, купить «Единый» или кофе<br>
+      • <b>Присесть</b> — спрятаться от контролёра в вагоне<br>
+      <b>На ПК:</b> WASD — ходьба, Мышь — обзор, E — действие, T — телефон, M — маме.
+    </div>
+    <div class="modal-btns">
+      <button type="button" class="btn btn-accent" id="btn-start" style="padding:12px; font-size:15px;">Продолжить прогулку</button>
+    </div>
+  </div>
+</div>
+
+<script src="three.min.js"></script>
+<script>
+(function() {
+  const overlay = document.getElementById('overlay');
+  const startBtn = document.getElementById('btn-start');
+  const modalDesc = document.getElementById('modal-desc');
+
+  let isPaused = true;
+  let gameReady = false;
+  let rendererRef = null;
+
+  // Сразу вешаем обработчик на кнопку, чтобы она работала в любом случае
+  function handleStartClick(e) {
+    if (e && e.cancelable) e.preventDefault();
+    if (!gameReady) {
+      modalDesc.innerHTML = '<b style="color:#ff7b6b;">3D-сцена не инициализирована.</b><br>Проверьте поддержку WebGL и ошибки JavaScript.';
+      return;
+    }
+    initAudio();
+    isPaused = false;
+    overlay.style.display = 'none';
+    try {
+      if (screen.orientation && screen.orientation.lock) {
+        screen.orientation.lock('landscape').catch(function() {});
+      }
+    } catch (err) {}
+    try {
+      if (rendererRef && document.pointerLockElement !== rendererRef.domElement && !('ontouchstart' in window)) {
+        rendererRef.domElement.requestPointerLock();
+      }
+    } catch (err) {}
+  }
+
+  startBtn.addEventListener('click', handleStartClick);
+
+  if (typeof THREE === 'undefined') {
+    modalDesc.innerHTML = '<b style="color:#ff7b6b;">Файл three.min.js не загружен!</b><br>Убедитесь, что в <code>build.yml</code> файл скопировался в папку <code>www/</code>.';
+    return;
+  }
+
+  // === АУДИО (Web Audio API) ===
+  let audioCtx = null;
+  let stepTimer = 0;
+  function initAudio() {
+    try {
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (AudioContextClass) {
+          audioCtx = new AudioContextClass();
+          startAmbience();
+        }
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+} catch (e) {}
+}
+function startAmbience() {
+if (!audioCtx) return;
+const bufferSize = audioCtx.sampleRate * 2;
+const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+const output = noiseBuffer.getChannelData(0);
+for (let i = 0; i < bufferSize; i++) output[i] = Math.random() * 2 - 1;
+const whiteNoise = audioCtx.createBufferSource();
+whiteNoise.buffer = noiseBuffer;
+whiteNoise.loop = true;
+const filter = audioCtx.createBiquadFilter();
+filter.type = 'lowpass';
+filter.frequency.value = 180;
+const gain = audioCtx.createGain();
+gain.gain.value = 0.045;
+whiteNoise.connect(filter);
+filter.connect(gain);
+gain.connect(audioCtx.destination);
+whiteNoise.start(0);
+}
+function playSnowStep() {
+if (!audioCtx || isPaused) return;
+const dur = 0.11;
+const buf = audioCtx.createBuffer(1, audioCtx.sampleRate * dur, audioCtx.sampleRate);
+const data = buf.getChannelData(0);
+for (let i = 0; i < data.length; i++) {
+const env = Math.sin((i / data.length) * Math.PI);
+data[i] = (Math.random() * 2 - 1) * env;
+}
+const src = audioCtx.createBufferSource();
+src.buffer = buf;
+const flt = audioCtx.createBiquadFilter();
+flt.type = 'bandpass';
+flt.frequency.value = 1200 + Math.random() * 500;
+flt.Q.value = 1.8;
+const g = audioCtx.createGain();
+g.gain.value = 0.09;
+src.connect(flt); flt.connect(g); g.connect(audioCtx.destination);
+src.start();
+}
+function playHorn(isEp2d) {
+if (!audioCtx || isPaused) return;
+const now = audioCtx.currentTime;
+const freqs = isEp2d ? new Array(370, 466) : new Array(293, 369);
+freqs.forEach(function(f) {
+const osc = audioCtx.createOscillator();
+const g = audioCtx.createGain();
+osc.type = 'sawtooth';
+osc.frequency.setValueAtTime(f, now);
+g.gain.setValueAtTime(0.001, now);
+g.gain.exponentialRampToValueAtTime(0.04, now + 0.15);
+g.gain.exponentialRampToValueAtTime(0.0001, now + 1.4);
+osc.connect(g); g.connect(audioCtx.destination);
+osc.start(now); osc.stop(now + 1.45);
+});
+}
+function playNotifySound() {
+if (!audioCtx) return;
+const now = audioCtx.currentTime;
+const notes = new Array(587.33, 880);
+notes.forEach(function(f, idx) {
+const osc = audioCtx.createOscillator();
+const g = audioCtx.createGain();
+osc.type = 'sine';
+osc.frequency.setValueAtTime(f, now + idx * 0.12);
+g.gain.setValueAtTime(0.06, now + idx * 0.12);
+g.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.12 + 0.35);
+osc.connect(g); g.connect(audioCtx.destination);
+osc.start(now + idx * 0.12); osc.stop(now + idx * 0.12 + 0.36);
+});
+}
+// === ИНИЦИАЛИЗАЦИЯ THREE.JS ===
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b101d);
+scene.fog = new THREE.FogExp2(0x0d1322, 0.0068);
+const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 240);
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+} catch (err) {
+  modalDesc.innerHTML = '<b style="color:#ff7b6b;">Не удалось создать WebGL-контекст.</b><br>' + String(err && err.message ? err.message : err);
+  return;
+}
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+renderer.shadowMap.enabled = false;
+document.body.appendChild(renderer.domElement);
+rendererRef = renderer;
+const ambientLight = new THREE.AmbientLight(0x3a4b6e, 0.85);
+scene.add(ambientLight);
+const moonLight = new THREE.DirectionalLight(0x7c98cc, 0.55);
+moonLight.position.set(60, 120, -40);
+scene.add(moonLight);
+// === ТЕКСТУРЫ ===
+function makeAsphaltTexture() {
+const c = document.createElement('canvas');
+c.width = 256; c.height = 256;
+const ctx = c.getContext('2d');
+ctx.fillStyle = '#1b1f27';
+ctx.fillRect(0, 0, 256, 256);
+for (let i = 0; i < 2000; i++) {
+const v = 22 + Math.floor(Math.random() * 26);
+ctx.fillStyle = 'rgb(' + v + ',' + (v + 2) + ',' + (v + 6) + ')';
+ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+}
+ctx.fillStyle = 'rgba(200, 215, 235, 0.12)';
+ctx.fillRect(0, 0, 256, 18);
+ctx.fillRect(0, 238, 256, 18);
+const tex = new THREE.CanvasTexture(c);
+tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+tex.repeat.set(1, 40);
+return tex;
+}
+function makeSnowTexture() {
+const c = document.createElement('canvas');
+c.width = 256; c.height = 256;
+const ctx = c.getContext('2d');
+ctx.fillStyle = '#cfd9e6';
+ctx.fillRect(0, 0, 256, 256);
+for (let i = 0; i < 1500; i++) {
+const v = 195 + Math.floor(Math.random() * 45);
+ctx.fillStyle = 'rgb(' + v + ',' + (v + 5) + ',' + (v + 12) + ')';
+ctx.fillRect(Math.random() * 256, Math.random() * 256, 3, 3);
+}
+const tex = new THREE.CanvasTexture(c);
+tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+tex.repeat.set(60, 60);
+return tex;
+}
+function makeBuildingTexture(isStalinka) {
+const c = document.createElement('canvas');
+c.width = 256; c.height = 512;
+const ctx = c.getContext('2d');
+ctx.fillStyle = isStalinka ? '#6e5c4f' : '#4a525d';
+ctx.fillRect(0, 0, 256, 512);
+if (!isStalinka) {
+ctx.strokeStyle = '#333942';
+ctx.lineWidth = 3;
+for (let x = 0; x <= 256; x += 64) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 512); ctx.stroke(); }
+for (let y = 0; y <= 512; y += 32) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(256, y); ctx.stroke(); }
+} else {
+ctx.fillStyle = '#857161';
+for (let y = 0; y < 512; y += 64) ctx.fillRect(0, y, 256, 8);
+}
+const cols = 4, rows = 12;
+const wPad = 64, hPad = 42;
+for (let r = 0; r < rows; r++) {
+for (let col = 0; col < cols; col++) {
+const lit = Math.random() < 0.42;
+ctx.fillStyle = lit ? (Math.random() < 0.65 ? '#ffcf70' : '#cce8ff') : '#171d26';
+ctx.fillRect(col * wPad + 16, r * hPad + 10, 32, 22);
+}
+}
+const tex = new THREE.CanvasTexture(c);
+tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+return tex;
+}
+const asphaltMat = new THREE.MeshStandardMaterial({ map: makeAsphaltTexture(), roughness: 0.35, metalness: 0.15 });
+const snowMat = new THREE.MeshStandardMaterial({ map: makeSnowTexture(), roughness: 0.9 });
+const stalinkaMat = new THREE.MeshStandardMaterial({ map: makeBuildingTexture(true), roughness: 0.8 });
+const panelkaMat = new THREE.MeshStandardMaterial({ map: makeBuildingTexture(false), roughness: 0.85 });
+// === ЗЕМЛЯ, ДОРОГИ И Ж/Д ПУТИ ===
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), snowMat);
+ground.rotation.x = -Math.PI / 2;
+scene.add(ground);
+const mainRoad = new THREE.Mesh(new THREE.PlaneGeometry(14, 720), asphaltMat);
+mainRoad.rotation.x = -Math.PI / 2;
+mainRoad.position.set(-22, 0.03, 0);
+scene.add(mainRoad);
+const crossZList = new Array(-220, -70, 80, 230);
+crossZList.forEach(function(zPos) {
+const crossRoad = new THREE.Mesh(new THREE.PlaneGeometry(180, 12), asphaltMat);
+crossRoad.rotation.x = -Math.PI / 2;
+crossRoad.position.set(-80, 0.025, zPos);
+scene.add(crossRoad);
+});
+const ballast = new THREE.Mesh(new THREE.BoxGeometry(10, 0.4, 900), new THREE.MeshStandardMaterial({ color: 0x2b2927, roughness: 0.95 }));
+ballast.position.set(12, 0.2, 0);
+scene.add(ballast);
+const railMat = new THREE.MeshStandardMaterial({ color: 0x8a95a5, metalness: 0.8, roughness: 0.25 });
+const railXList = new Array(11.24, 12.76);
+railXList.forEach(function(rx) {
+const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.18, 900), railMat);
+rail.position.set(rx, 0.48, 0);
+scene.add(rail);
+});
+const poleMat = new THREE.MeshStandardMaterial({ color: 0x5c6470, metalness: 0.5 });
+const wireMat = new THREE.MeshBasicMaterial({ color: 0x22262e });
+for (let z = -380; z <= 380; z += 40) {
+const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 7.5, 6), poleMat);
+pole.position.set(16.2, 3.75, z);
+scene.add(pole);
+const arm = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.12, 0.12), poleMat);
+arm.position.set(14.1, 6.4, z);
+scene.add(arm);
+}
+const contactWire = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 800), wireMat);
+contactWire.position.set(12, 6.1, 0);
+scene.add(contactWire);
+// === СТАНЦИИ РЖД С ТАБЛО И КАССАМИ ===
+const STATIONS = new Array(
+{ name: 'Москва-Товарная', z: -220, color: 0xb83227, roofColor: 0x3b424d },
+{ name: 'Калитники', z: -70, color: 0xd96b27, roofColor: 0x2e3b4e },
+{ name: 'Новохохловская', z: 80, color: 0x247ba0, roofColor: 0x37414a },
+{ name: 'Текстильщики', z: 230, color: 0x7b3f8c, roofColor: 0x2f3542 }
+);
+const ticketMachines = new Array();
+const stationBoards = new Array();
+function createBoardTexture(stationName, trainText, timerText) {
+const c = document.createElement('canvas');
+c.width = 512; c.height = 128;
+const ctx = c.getContext('2d');
+ctx.fillStyle = '#090d14';
+ctx.fillRect(0, 0, 512, 128);
+ctx.strokeStyle = '#ff6b1a';
+ctx.lineWidth = 4;
+ctx.strokeRect(4, 4, 504, 120);
+ctx.fillStyle = '#ff9436';
+ctx.font = 'bold 26px monospace';
+ctx.fillText(stationName.toUpperCase(), 20, 42);
+ctx.fillStyle = '#5cf29b';
+ctx.font = '24px monospace';
+ctx.fillText(trainText, 20, 84);
+ctx.fillStyle = '#ffd166';
+ctx.fillText(timerText, 340, 84);
+return new THREE.CanvasTexture(c);
+}
+STATIONS.forEach(function(st) {
+const platGroup = new THREE.Group();
+platGroup.position.set(6.5, 0, st.z);
+const plat = new THREE.Mesh(new THREE.BoxGeometry(6.5, 1.1, 56), new THREE.MeshStandardMaterial({ color: 0x676e78, roughness: 0.85 }));
+plat.position.y = 0.55;
+platGroup.add(plat);
+const line = new THREE.Mesh(new THREE.BoxGeometry(0.25, 1.12, 56), new THREE.MeshStandardMaterial({ color: 0xe6b800 }));
+line.position.set(3.0, 0.55, 0);
+platGroup.add(line);
+const ramp = new THREE.Mesh(new THREE.BoxGeometry(4.5, 1.1, 8), new THREE.MeshStandardMaterial({ color: 0x5c636e }));
+ramp.position.set(-1, 0.35, -31);
+ramp.rotation.x = 0.14;
+platGroup.add(ramp);
+const canopy = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.25, 36), new THREE.MeshStandardMaterial({ color: st.roofColor, metalness: 0.4 }));
+canopy.position.set(0.2, 4.3, 0);
+platGroup.add(canopy);
+for (let pz = -15; pz <= 15; pz += 10) {
+const col = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 3.2, 8), new THREE.MeshStandardMaterial({ color: st.color }));
+col.position.set(-0.5, 2.7, pz);
+platGroup.add(col);
+}
+const booth = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.6, 3.4), new THREE.MeshStandardMaterial({ color: st.color, roughness: 0.5 }));
+booth.position.set(-1.6, 2.4, -14);
+platGroup.add(booth);
+const terminal = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.7, 0.8), new THREE.MeshStandardMaterial({ color: 0x1e88e5, emissive: 0x0a2e52 }));
+terminal.position.set(-0.2, 1.95, -14);
+platGroup.add(terminal);
+ticketMachines.push(new THREE.Vector3(6.3, 1.1, st.z - 14));
+const boardTex = createBoardTexture(st.name, 'ОЖИДАНИЕ...', '--:--');
+const boardMat = new THREE.MeshBasicMaterial({ map: boardTex });
+const boardMesh = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.85, 3.4), boardMat);
+boardMesh.position.set(1.2, 3.55, 4);
+platGroup.add(boardMesh);
+stationBoards.push({ station: st, mesh: boardMesh });
+const pLight = new THREE.PointLight(0xffdfb0, 1.1, 24);
+pLight.position.set(0.5, 3.8, 0);
+platGroup.add(pLight);
+scene.add(platGroup);
+});
+// === ЗАСТРОЙКА МОСКВЫ ===
+const colliders = new Array();
+function addBuilding(x, z, w, h, d, isStalinka) {
+const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), isStalinka ? stalinkaMat : panelkaMat);
+mesh.position.set(x, h / 2, z);
+scene.add(mesh);
+const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.4, 0.4, d + 0.4), snowMat);
+roof.position.set(x, h + 0.2, z);
+scene.add(roof);
+if (isStalinka) {
+const cornice = new THREE.Mesh(new THREE.BoxGeometry(w + 1.0, 0.8, d + 1.0), new THREE.MeshStandardMaterial({ color: 0x8c7a6b }));
+cornice.position.set(x, h - 0.5, z);
+scene.add(cornice);
+}
+colliders.push({ minX: x - w / 2 - 0.6, maxX: x + w / 2 + 0.6, minZ: z - d / 2 - 0.6, maxZ: z + d / 2 + 0.6 });
+}
+for (let z = -300; z <= 300; z += 48) {
+if (Math.abs(z - (-220)) < 22 || Math.abs(z - (-70)) < 22 || Math.abs(z - 80) < 22 || Math.abs(z - 230) < 22) continue;
+addBuilding(-44, z, 22, 26 + (Math.abs(z) % 14), 32, z % 96 === 0);
+addBuilding(-82, z + 10, 26, 34, 26, true);
+addBuilding(34, z, 24, 30, 34, z % 96 !== 0);
+}
+const lampPostMat = new THREE.MeshStandardMaterial({ color: 0x262c36, metalness: 0.6 });
+const lampBulbMat = new THREE.MeshBasicMaterial({ color: 0xffdca8 });
+const lampXList = new Array(-14.5, -29.5);
+for (let z = -280; z <= 280; z += 35) {
+lampXList.forEach(function(lx) {
+const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.16, 6.2, 6), lampPostMat);
+post.position.set(lx, 3.1, z);
+scene.add(post);
+const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), lampBulbMat);
+bulb.position.set(lx + (lx < -20 ? 0.6 : -0.6), 6.1, z);
+scene.add(bulb);
+});
+const streetLight = new THREE.PointLight(0xffcf87, 0.95, 28);
+streetLight.position.set(-22, 5.8, z);
+scene.add(streetLight);
+}
+// === КИОСКИ С ПОКУПКАМИ ===
+const kiosks = new Array();
+const kioskPositions = new Array(
+{ x: -13, z: -202, label: 'Кофе и выпечка' },
+{ x: -13, z: -52, label: 'Пресса и кофе' },
+{ x: -13, z: 98, label: 'Горячий кофе' },
+{ x: -13, z: 248, label: 'Выпечка 24ч' }
+);
+kioskPositions.forEach(function(kp) {
+const kg = new THREE.Group();
+kg.position.set(kp.x, 0, kp.z);
+const body = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.7, 4.6), new THREE.MeshStandardMaterial({ color: 0x2c3e50, roughness: 0.6 }));
+body.position.y = 1.35;
+kg.add(body);
+const windowGlass = new THREE.Mesh(new THREE.BoxGeometry(0.15, 1.2, 2.8), new THREE.MeshBasicMaterial({ color: 0xffe4a3 }));
+windowGlass.position.set(-1.68, 1.55, 0);
+kg.add(windowGlass);
+const roof = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.35, 5.0), snowMat);
+roof.position.y = 2.85;
+kg.add(roof);
+const kLight = new THREE.PointLight(0xffd280, 0.85, 11);
+kLight.position.set(-2.2, 2.2, 0);
+kg.add(kLight);
+scene.add(kg);
+kiosks.push({ pos: new THREE.Vector3(kp.x - 2.3, 0, kp.z), label: kp.label });
+});
+// === АВТОБУС ПАЗ-3205 ===
+const busGroup = new THREE.Group();
+const busBodyMat = new THREE.MeshStandardMaterial({ color: 0xf2f4f7, roughness: 0.4 });
+const busGlassMat = new THREE.MeshStandardMaterial({ color: 0x1a2636, roughness: 0.15, metalness: 0.5, transparent: true, opacity: 0.55 });
+const busFloorMat = new THREE.MeshStandardMaterial({ color: 0x3a3f47, roughness: 0.9 });
+const busSeatMat = new THREE.MeshStandardMaterial({ color: 0x7a2b2b, roughness: 0.7 });
+const busFloor = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.16, 6.9), busFloorMat);
+busFloor.position.y = 0.75;
+busGroup.add(busFloor);
+const busRoof = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.22, 6.9), busBodyMat);
+busRoof.position.y = 2.78;
+busGroup.add(busRoof);
+const busFront = new THREE.Mesh(new THREE.BoxGeometry(2.45, 1.1, 0.35), busBodyMat);
+busFront.position.set(0, 1.3, 3.3);
+busGroup.add(busFront);
+const busWindshield = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.95, 0.1), busGlassMat);
+busWindshield.position.set(0, 2.22, 3.42);
+busGroup.add(busWindshield);
+const busBack = new THREE.Mesh(new THREE.BoxGeometry(2.45, 1.9, 0.2), busBodyMat);
+busBack.position.set(0, 1.75, -3.38);
+busGroup.add(busBack);
+const busLeftWall = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.9, 6.8), busBodyMat);
+busLeftWall.position.set(-1.18, 1.75, 0);
+busGroup.add(busLeftWall);
+const busRightBack = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.9, 4.6), busBodyMat);
+busRightBack.position.set(1.18, 1.75, -1.1);
+busGroup.add(busRightBack);
+const busDoor = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.85, 1.1), new THREE.MeshStandardMaterial({ color: 0xdce2ea }));
+busDoor.position.set(1.18, 1.72, 1.85);
+busGroup.add(busDoor);
+for (let sz = -2.4; sz <= 1.0; sz += 0.95) {
+const sLeft = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.55, 0.55), busSeatMat);
+sLeft.position.set(-0.72, 1.1, sz);
+busGroup.add(sLeft);
+if (sz < 0.8) {
+const sRight = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.55, 0.55), busSeatMat);
+sRight.position.set(0.72, 1.1, sz);
+busGroup.add(sRight);
+}
+}
+const wheelGeo = new THREE.CylinderGeometry(0.45, 0.45, 0.28, 14);
+const wheelMat = new THREE.MeshStandardMaterial({ color: 0x16181c, roughness: 0.85 });
+const wheelCoords = new Array(
+{ x: -1.05, z: 2.1 },
+{ x: 1.05, z: 2.1 },
+{ x: -1.05, z: -2.0 },
+{ x: 1.05, z: -2.0 }
+);
+wheelCoords.forEach(function(wc) {
+const w = new THREE.Mesh(wheelGeo, wheelMat);
+w.rotation.z = Math.PI / 2;
+w.position.set(wc.x, 0.45, wc.z);
+busGroup.add(w);
+});
+const busLight = new THREE.PointLight(0xffe2a8, 0.9, 8);
+busLight.position.set(0, 2.45, 0);
+busGroup.add(busLight);
+busGroup.position.set(-18.5, 0, -260);
+scene.add(busGroup);
+const busStopsZ = new Array(-220, -70, 80, 230);
+busStopsZ.forEach(function(sz) {
+const signPost = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.8, 6), poleMat);
+signPost.position.set(-15.2, 1.4, sz);
+scene.add(signPost);
+const signPlate = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.55, 0.4), new THREE.MeshBasicMaterial({ color: 0x2980b9 }));
+signPlate.position.set(-15.2, 2.55, sz);
+scene.add(signPlate);
+});
+const busState = {
+z: -260,
+speed: 0,
+maxSpeed: 13.5,
+stopTimer: 0,
+doorsOpen: false,
+lastStopIdx: -1
+};
+// === ЭЛЕКТРОПОЕЗДА ЭД4М И ЭП2Д ===
+const trainGroup = new THREE.Group();
+const trainDoors = new Array();
+let currentTrainType = 'ЭД4М';
+const trainBodyMat = new THREE.MeshStandardMaterial({ color: 0xd93829, roughness: 0.45 });
+const trainStripeMat = new THREE.MeshStandardMaterial({ color: 0x6b727e, roughness: 0.5 });
+const trainCabMat = new THREE.MeshStandardMaterial({ color: 0xc92a1d, roughness: 0.4 });
+const trainInteriorFloor = new THREE.MeshStandardMaterial({ color: 0x3b4048, roughness: 0.85 });
+const trainSeatMat = new THREE.MeshStandardMaterial({ color: 0x264b78, roughness: 0.7 });
+const CAR_LEN = 18.5;
+const CAR_GAP = 1.1;
+const CAR_COUNT = 3;
+const doorPositionsZ = new Array(6.15, -6.15);
+for (let c = 0; c < CAR_COUNT; c++) {
+const carZ = (1 - c) * (CAR_LEN + CAR_GAP);
+const car = new THREE.Group();
+car.position.z = carZ;
+const floor = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.25, CAR_LEN), trainInteriorFloor);
+floor.position.y = 1.15;
+car.add(floor);
+const roof = new THREE.Mesh(new THREE.BoxGeometry(2.95, 0.35, CAR_LEN), trainStripeMat);
+roof.position.y = 3.65;
+car.add(roof);
+if (c === 1) {
+const pantoBase = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.2, 2.2), poleMat);
+pantoBase.position.set(0, 3.9, 0);
+car.add(pantoBase);
+const pantoArm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.8, 0.12), poleMat);
+pantoArm.position.set(0, 4.7, 0);
+pantoArm.rotation.x = 0.45;
+car.add(pantoArm);
+const pantoShoe = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.08, 0.25), railMat);
+pantoShoe.position.set(0, 5.5, 0.35);
+car.add(pantoShoe);
+}
+const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.35, CAR_LEN), trainBodyMat);
+rightWall.position.set(1.4, 2.4, 0);
+car.add(rightWall);
+const segFront = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.35, 2.4), trainBodyMat);
+segFront.position.set(-1.4, 2.4, 8.05);
+car.add(segFront);
+const segMid = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.35, 10.9), trainBodyMat);
+segMid.position.set(-1.4, 2.4, 0);
+car.add(segMid);
+const segBack = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.35, 2.4), trainBodyMat);
+segBack.position.set(-1.4, 2.4, -8.05);
+car.add(segBack);
+const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.45, CAR_LEN), trainStripeMat);
+stripe.position.set(-1.41, 2.0, 0);
+car.add(stripe);
+doorPositionsZ.forEach(function(dz) {
+const dLeft = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.15, 0.68), trainStripeMat);
+dLeft.position.set(-1.36, 2.3, dz + 0.35);
+car.add(dLeft);
+const dRight = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.15, 0.68), trainStripeMat);
+dRight.position.set(-1.36, 2.3, dz - 0.35);
+car.add(dRight);
+trainDoors.push({ left: dLeft, right: dRight, baseZ: dz });
+});
+for (let sz = -4.2; sz <= 4.2; sz += 1.65) {
+const benchL = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.55, 1.1), trainSeatMat);
+benchL.position.set(-0.9, 1.55, sz);
+car.add(benchL);
+const benchR = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.55, 1.1), trainSeatMat);
+benchR.position.set(0.9, 1.55, sz);
+car.add(benchR);
+}
+const cabinLight = new THREE.PointLight(0xeef6ff, 0.85, 14);
+cabinLight.position.set(0, 3.35, 0);
+car.add(cabinLight);
+if (c === 0 || c === CAR_COUNT - 1) {
+const dir = c === 0 ? 1 : -1;
+const cab = new THREE.Mesh(new THREE.BoxGeometry(2.86, 2.35, 1.4), trainCabMat);
+cab.position.set(0, 2.4, dir * (CAR_LEN / 2 + 0.65));
+car.add(cab);
+const headlight = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), new THREE.MeshBasicMaterial({ color: 0xfff3cc }));
+headlight.position.set(0, 3.2, dir * (CAR_LEN / 2 + 1.36));
+car.add(headlight);
+}
+if (c < CAR_COUNT - 1) {
+const gangway = new THREE.Mesh(new THREE.BoxGeometry(1.75, 2.15, CAR_GAP + 0.2), new THREE.MeshStandardMaterial({ color: 0x1e2229, roughness: 0.9 }));
+gangway.position.set(0, 2.3, -CAR_LEN / 2 - CAR_GAP / 2);
+car.add(gangway);
+}
+trainGroup.add(car);
+}
+const inspectorGroup = new THREE.Group();
+const inspBody = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.28, 1.15, 10), new THREE.MeshStandardMaterial({ color: 0x1a2844 }));
+inspBody.position.y = 0.85;
+inspectorGroup.add(inspBody);
+const inspVest = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.29, 0.55, 10), new THREE.MeshStandardMaterial({ color: 0xd97228 }));
+inspVest.position.y = 1.05;
+inspectorGroup.add(inspVest);
+const inspHead = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 10), new THREE.MeshStandardMaterial({ color: 0xe6bfa0 }));
+inspHead.position.y = 1.65;
+inspectorGroup.add(inspHead);
+inspectorGroup.position.set(0, 1.25, 18);
+trainGroup.add(inspectorGroup);
+trainGroup.position.set(12, 0, -340);
+scene.add(trainGroup);
+const trainState = {
+z: -340,
+speed: 18,
+maxSpeed: 22,
+state: 'APPROACHING',
+targetStationIdx: 0,
+stopTimer: 0,
+doorsOpen: false,
+inspectorZ: 18,
+inspectorDir: -1,
+checkedThisLeg: false,
+fineCooldown: 0
+};
+function randomizeTrainAppearance() {
+currentTrainType = Math.random() < 0.5 ? 'ЭД4М' : 'ЭП2Д';
+if (currentTrainType === 'ЭД4М') {
+trainBodyMat.color.setHex(0xd93829);
+trainStripeMat.color.setHex(0x6b727e);
+trainCabMat.color.setHex(0xc92a1d);
+} else {
+trainBodyMat.color.setHex(0xedf1f5);
+trainStripeMat.color.setHex(0xf26419);
+trainCabMat.color.setHex(0x3a404a);
+}
+}
+randomizeTrainAppearance();
+// === 3D РУКА С IPHONE 2016 ГОДА ===
+const phoneRig = new THREE.Group();
+const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 0.42, 10), new THREE.MeshStandardMaterial({ color: 0x1e2530, roughness: 0.85 }));
+sleeve.position.set(0.04, -0.22, 0.14);
+sleeve.rotation.x = 1.15;
+sleeve.rotation.z = -0.2;
+phoneRig.add(sleeve);
+const phoneGroup = new THREE.Group();
+const phoneBody = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.175, 0.009), new THREE.MeshStandardMaterial({ color: 0x2c3038, metalness: 0.7, roughness: 0.25 }));
+phoneGroup.add(phoneBody);
+const phoneCanvas = document.createElement('canvas');
+phoneCanvas.width = 256; phoneCanvas.height = 454;
+const pCtx = phoneCanvas.getContext('2d');
+const phoneScreenTex = new THREE.CanvasTexture(phoneCanvas);
+let lastSmsText = '';
+let smsTimer = 0;
+function redrawPhoneScreen(timeStr) {
+const grad = pCtx.createLinearGradient(0, 0, 0, 454);
+grad.addColorStop(0, '#132442');
+grad.addColorStop(0.5, '#2b4875');
+grad.addColorStop(1, '#0f192b');
+pCtx.fillStyle = grad;
+pCtx.fillRect(0, 0, 256, 454);
+pCtx.fillStyle = '#ffffff';
+pCtx.font = '11px sans-serif';
+pCtx.textAlign = 'left';
+pCtx.fillText('••••• МТС LTE', 10, 18);
+pCtx.fillText('84%', 215, 18);
+pCtx.font = '300 54px sans-serif';
+pCtx.textAlign = 'center';
+pCtx.fillText(timeStr, 128, 92);
+pCtx.font = '15px sans-serif';
+pCtx.fillStyle = '#dce6f7';
+pCtx.fillText('воскресенье, 13 декабря', 128, 118);
+if (smsTimer > 0 && lastSmsText) {
+pCtx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+pCtx.fillRect(14, 145, 228, 76);
+pCtx.textAlign = 'left';
+pCtx.fillStyle = '#111';
+pCtx.font = 'bold 13px sans-serif';
+pCtx.fillText('Мама • сейчас', 24, 168);
+pCtx.font = '12px sans-serif';
+pCtx.fillText(lastSmsText, 24, 190);
+pCtx.fillStyle = '#1b7a3d';
+pCtx.font = 'bold 12px sans-serif';
+pCtx.fillText('Перевод +150 ₽ зачислен', 24, 209);
+}
+pCtx.textAlign = 'center';
+pCtx.fillStyle = 'rgba(255,255,255,0.65)';
+pCtx.font = '12px sans-serif';
+pCtx.fillText('Нажмите «Домой»', 128, 434);
+phoneScreenTex.needsUpdate = true;
+}
+const screenMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.078, 0.138), new THREE.MeshBasicMaterial({ map: phoneScreenTex }));
+screenMesh.position.set(0, 0.002, 0.005);
+phoneGroup.add(screenMesh);
+const homeRing = new THREE.Mesh(new THREE.RingGeometry(0.0055, 0.0072, 18), new THREE.MeshBasicMaterial({ color: 0x9aa3b2 }));
+homeRing.position.set(0, -0.076, 0.0052);
+phoneGroup.add(homeRing);
+phoneRig.add(phoneGroup);
+phoneRig.position.set(0.16, -0.11, -0.27);
+phoneRig.rotation.set(-0.08, -0.18, 0.04);
+phoneRig.visible = false;
+camera.add(phoneRig);
+scene.add(camera);
+// === СНЕГОПАД ===
+const snowCount = 1200;
+const snowGeo = new THREE.BufferGeometry();
+const snowPos = new Float32Array(snowCount * 3);
+for (let i = 0; i < snowCount; i++) {
+snowPos[i * 3] = (Math.random() - 0.5) * 90;
+snowPos[i * 3 + 1] = Math.random() * 26;
+snowPos[i * 3 + 2] = (Math.random() - 0.5) * 90;
+}
+snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
+const snowPoints = new THREE.Points(snowGeo, new THREE.PointsMaterial({ color: 0xeaf2ff, size: 0.14, transparent: true, opacity: 0.8 }));
+scene.add(snowPoints);
+// === СОСТОЯНИЕ ИГРОКА И ИНТЕРФЕЙСА ===
+const player = {
+pos: new THREE.Vector3(-18, 1.72, -215),
+yaw: -0.6,
+pitch: 0,
+isCrouching: false,
+vehicle: null,
+money: 120,
+hasEdiny: false,
+phoneOut: false,
+gameMinutes: 21 * 60 + 15
+};
+const keys = {};
+let joyVec = { x: 0, y: 0 };
+const toastEl = document.getElementById('toast');
+let toastTimeout = null;
+function showToast(msg) {
+toastEl.textContent = msg;
+toastEl.classList.add('show');
+clearTimeout(toastTimeout);
+toastTimeout = setTimeout(function() { toastEl.classList.remove('show'); }, 3200);
+}
+function updateHud() {
+const hh = String(Math.floor(player.gameMinutes / 60) % 24).padStart(2, '0');
+const mm = String(Math.floor(player.gameMinutes % 60)).padStart(2, '0');
+document.getElementById('hud-time').textContent = hh + ':' + mm;
+document.getElementById('hud-money').textContent = player.money + ' ₽';
+const tBadge = document.getElementById('hud-ticket');
+if (player.hasEdiny) {
+tBadge.textContent = 'Карта «Единый» ✓';
+tBadge.className = 'badge-ticket ticket-yes';
+} else {
+tBadge.textContent = 'Нет «Единого»';
+tBadge.className = 'badge-ticket ticket-no';
+}
+if (phoneRig.visible) redrawPhoneScreen(hh + ':' + mm);
+}
+function togglePause() {
+isPaused = !isPaused;
+if (isPaused) {
+document.getElementById('modal-title').textContent = 'Пауза';
+overlay.style.display = 'flex';
+try { document.exitPointerLock(); } catch (e) {}
+} else {
+overlay.style.display = 'none';
+}
+}
+document.getElementById('btn-pause').addEventListener('click', togglePause);
+function togglePhone() {
+player.phoneOut = !player.phoneOut;
+phoneRig.visible = player.phoneOut;
+updateHud();
+}
+document.getElementById('btn-phone').addEventListener('click', togglePhone);
+let momCooldown = 0;
+function textMom() {
+if (momCooldown > 0) {
+showToast('Мама недавно переводила деньги. Подождите ' + Math.ceil(momCooldown) + ' сек.');
+return;
+}
+momCooldown = 25;
+const replies = new Array(
+'Держи на билет и чай!',
+'Не мёрзни, скинула.',
+'Купи «Единый»!'
+);
+lastSmsText = replies[Math.floor(Math.random() * replies.length)];
+smsTimer = 10;
+player.money += 150;
+if (!player.phoneOut) togglePhone();
+updateHud();
+playNotifySound();
+showToast('💬 Мама перевела +150 ₽! Проверьте экран телефона.');
+}
+document.getElementById('btn-mom').addEventListener('click', textMom);
+const crouchBtn = document.getElementById('btn-crouch');
+crouchBtn.addEventListener('click', function() {
+player.isCrouching = !player.isCrouching;
+crouchBtn.classList.toggle('active', player.isCrouching);
+showToast(player
+.isCrouching ? 'Вы пригнулись (ниже заметность для контролёра)' : 'Вы встали в полный рост');
+});
+let mobileSprint = false;
+const sprintBtn = document.getElementById('btn-sprint');
+sprintBtn.addEventListener('click', function() {
+mobileSprint = !mobileSprint;
+sprintBtn.classList.toggle('active', mobileSprint);
+});
+document.getElementById('btn-action-pad').addEventListener('click', function() {
+triggerContextAction();
+});
+window.addEventListener('keydown', function(e) {
+keys[e.code] = true;
+if (e.code === 'Escape' || e.code === 'KeyP') togglePause();
+if (e.code === 'KeyT') togglePhone();
+if (e.code === 'KeyM') textMom();
+if (e.code === 'KeyC') {
+player.isCrouching = !player.isCrouching;
+crouchBtn.classList.toggle('active', player.isCrouching);
+}
+if (e.code === 'KeyE') triggerContextAction();
+});
+window.addEventListener('keyup', function(e) { keys[e.code] = false; });
+renderer.domElement.addEventListener('click', function() {
+if (!isPaused && document.pointerLockElement !== renderer.domElement) {
+try { renderer.domElement.requestPointerLock(); } catch (e) {}
+}
+});
+window.addEventListener('mousemove', function(e) {
+if (isPaused) return;
+if (document.pointerLockElement === renderer.domElement) {
+player.yaw -= e.movementX * 0.0022;
+player.pitch = Math.max(-1.35, Math.min(1.35, player.pitch - e.movementY * 0.0022));
+}
+});
+// Сенсорный джойстик и обзор
+const joyZone = document.getElementById('joystick-zone');
+const joyKnob = document.getElementById('joystick-knob');
+let joyTouchId = null;
+let lookTouchId = null;
+let lastLookX = 0, lastLookY = 0;
+joyZone.addEventListener('touchstart', function(e) {
+e.preventDefault();
+const t = e.changedTouches.item(0);
+if (!t) return;
+joyTouchId = t.identifier;
+updateJoystick(t);
+}, { passive: false });
+joyZone.addEventListener('touchmove', function(e) {
+e.preventDefault();
+for (let i = 0; i < e.changedTouches.length; i++) {
+const t = e.changedTouches.item(i);
+if (t && t.identifier === joyTouchId) updateJoystick(t);
+}
+}, { passive: false });
+joyZone.addEventListener('touchend', function(e) {
+for (let i = 0; i < e.changedTouches.length; i++) {
+const t = e.changedTouches.item(i);
+if (t && t.identifier === joyTouchId) {
+joyTouchId = null;
+joyVec = { x: 0, y: 0 };
+joyKnob.style.transform = 'translate(0px, 0px)';
+}
+}
+});
+function updateJoystick(touch) {
+const rect = joyZone.getBoundingClientRect();
+const cx = rect.left + rect.width / 2;
+const cy = rect.top + rect.height / 2;
+let dx = touch.clientX - cx;
+let dy = touch.clientY - cy;
+const maxR = 38;
+const dist = Math.hypot(dx, dy);
+if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
+joyKnob.style.transform = 'translate(' + dx + 'px, ' + dy + 'px)';
+joyVec.x = dx / maxR;
+joyVec.y = dy / maxR;
+}
+renderer.domElement.addEventListener('touchstart', function(e) {
+for (let i = 0; i < e.changedTouches.length; i++) {
+const t = e.changedTouches.item(i);
+if (t && lookTouchId === null && t.clientX > window.innerWidth * 0.28) {
+lookTouchId = t.identifier;
+lastLookX = t.clientX;
+lastLookY = t.clientY;
+}
+}
+}, { passive: true });
+renderer.domElement.addEventListener('touchmove', function(e) {
+if (isPaused) return;
+for (let i = 0; i < e.changedTouches.length; i++) {
+const t = e.changedTouches.item(i);
+if (t && t.identifier === lookTouchId) {
+const dx = t.clientX - lastLookX;
+const dy = t.clientY - lastLookY;
+lastLookX = t.clientX;
+lastLookY = t.clientY;
+player.yaw -= dx * 0.0055;
+player.pitch = Math.max(-1.35, Math.min(1.35, player.pitch - dy * 0.0055));
+}
+}
+}, { passive: true });
+renderer.domElement.addEventListener('touchend', function(e) {
+for (let i = 0; i < e.changedTouches.length; i++) {
+const t = e.changedTouches.item(i);
+if (t && t.identifier === lookTouchId) lookTouchId = null;
+}
+});
+// === КОНТЕКСТНЫЕ ДЕЙСТВИЯ ===
+const actionBar = document.getElementById('action-bar');
+const actionPadBtn = document.getElementById('btn-action-pad');
+let activeContextCallback = null;
+function setContextActions(buttons) {
+actionBar.innerHTML = '';
+const firstBtn = buttons[0];
+activeContextCallback = firstBtn ? firstBtn.fn : null;
+actionPadBtn.classList.toggle('active', buttons.length > 0);
+buttons.forEach(function(b) {
+const btn = document.createElement('button');
+btn.type = 'button';
+btn.className = 'btn btn-accent';
+btn.textContent = b.label;
+btn.addEventListener('click', b.fn);
+actionBar.appendChild(btn);
+});
+}
+function triggerContextAction() {
+if (activeContextCallback) {
+activeContextCallback();
+} else {
+showToast('Рядом нет дверей, терминала или киоска');
+}
+}
+function checkColliders(nx, nz) {
+for (let i = 0; i < colliders.length; i++) {
+const c = colliders[i];
+if (nx > c.minX && nx < c.maxX && nz > c.minZ && nz < c.maxZ) return true;
+}
+return false;
+}
+// === ГЛАВНЫЙ ЦИКЛ ===
+let lastTime = performance.now();
+let boardUpdateTimer = 0;
+function animate(now) {
+requestAnimationFrame(animate);
+const dt = Math.min((now - lastTime) / 1000, 0.05);
+lastTime = now;
+if (isPaused) {
+renderer.render(scene, camera);
+return;
+}
+player.gameMinutes += dt * 0.35;
+if (momCooldown > 0) momCooldown -= dt;
+if (smsTimer > 0) smsTimer -= dt;
+if (trainState.fineCooldown > 0) trainState.fineCooldown -= dt;
+// 1. Автобус ПАЗ-3205
+if (busState.stopTimer > 0) {
+busState.stopTimer -= dt;
+busState.doorsOpen = true;
+if (busState.stopTimer <= 0) {
+busState.doorsOpen = false;
+}
+} else {
+busState.doorsOpen = false;
+let nearStopIdx = -1;
+busStopsZ.forEach(function(sz, idx) {
+if (Math.abs(busState.z - sz) < 2.2 && busState.lastStopIdx !== idx) {
+nearStopIdx = idx;
+}
+});
+if (nearStopIdx !== -1) {
+busState.speed = Math.max(0, busState.speed - 14 * dt);
+if (busState.speed <= 0.3) {
+busState.speed = 0;
+busState.stopTimer = 7.5;
+busState.lastStopIdx = nearStopIdx;
+}
+} else {
+busState.speed = Math.min(busState.maxSpeed, busState.speed + 7 * dt);
+}
+const prevBusZ = busState.z;
+busState.z += busState.speed * dt;
+if (player.vehicle === 'bus') {
+player.pos.z += (busState.z - prevBusZ);
+}
+if (busState.z > 310) {
+busState.z = -310;
+busState.lastStopIdx = -1;
+if (player.vehicle === 'bus') player.pos.z = busState.z;
+}
+}
+busGroup.position.z = busState.z;
+busDoor.position.z = busState.doorsOpen ? 0.85 : 1.85;
+// 2. Поезд ЭД4М / ЭП2Д
+const targetSt = STATIONS[trainState.targetStationIdx];
+const distToStation = targetSt.z - trainState.z;
+if (trainState.state === 'APPROACHING') {
+if (distToStation < 65 && distToStation > 63 && trainState.speed > 10) {
+playHorn(currentTrainType === 'ЭП2Д');
+}
+const desiredSpeed = Math.max(2.2, Math.min(trainState.maxSpeed, distToStation * 0.42));
+trainState.speed += (desiredSpeed - trainState.speed) * 2.5 * dt;
+const dz = trainState.speed * dt;
+trainState.z += dz;
+if (player.vehicle === 'train') player.pos.z += dz;
+if (distToStation <= 0.4) {
+trainState.z = targetSt.z;
+trainState.speed = 0;
+trainState.state = 'STOPPED';
+trainState.stopTimer = 11.0;
+trainState.doorsOpen = true;
+trainState.checkedThisLeg = false;
+}
+} else if (trainState.state === 'STOPPED') {
+trainState.stopTimer -= dt;
+if (trainState.stopTimer <= 0) {
+trainState.doorsOpen = false;
+trainState.state = 'DEPARTING';
+}
+} else if (trainState.state === 'DEPARTING') {
+trainState.speed = Math.min(trainState.maxSpeed, trainState.speed + 5.5 * dt);
+const dz = trainState.speed * dt;
+trainState.z += dz;
+if (player.vehicle === 'train') player.pos.z += dz;
+if (trainState.z > targetSt.z + 18) {
+if (trainState.targetStationIdx < STATIONS.length - 1) {
+trainState.targetStationIdx++;
+trainState.state = 'APPROACHING';
+} else if (trainState.z > 380) {
+if (player.vehicle !== 'train') {
+trainState.z = -360;
+trainState.targetStationIdx = 0;
+trainState.state = 'APPROACHING';
+randomizeTrainAppearance();
+} else {
+const shift = -360 - trainState.z;
+trainState.z += shift;
+player.pos.z += shift;
+trainState.targetStationIdx = 0;
+trainState.state = 'APPROACHING';
+}
+}
+}
+}
+trainGroup.position.z = trainState.z;
+const doorOffset = trainState.doorsOpen ? 0.62 : 0;
+trainDoors.forEach(function(d) {
+d.left.position.z = d.baseZ + 0.35 + doorOffset;
+d.right.position.z = d.baseZ - 0.35 - doorOffset;
+});
+// 3. Контролёр и скрытность
+trainState.inspectorZ += trainState.inspectorDir * 2.1 * dt;
+if (trainState.inspectorZ > 24) trainState.inspectorDir = -1;
+if (trainState.inspectorZ < -24) trainState.inspectorDir = 1;
+inspectorGroup.position.z = trainState.inspectorZ;
+if (player.vehicle === 'train' && !trainState.checkedThisLeg && trainState.fineCooldown <= 0) {
+const worldInspZ = trainState.z + trainState.inspectorZ;
+const distToInsp = Math.abs(player.pos.z - worldInspZ);
+if (distToInsp < 2.2) {
+const dirToPlayer = Math.sign(player.pos.z - worldInspZ);
+const inFrontOfInspector = (dirToPlayer === trainState.inspectorDir) || distToInsp < 0.9;
+const noticeChance = player.isCrouching ? 0.35 : 0.85;
+trainState.checkedThisLeg = true;
+if (inFrontOfInspector && Math.random() < noticeChance) {
+if (player.hasEdiny) {
+showToast('👮 Контролёр проверил ваш «Единый» и пошёл дальше.');
+} else if (player.money >= 100) {
+player.money -= 100;
+trainState.fineCooldown = 15;
+showToast('👮 Контролёр заметил вас без билета! Оплачен штраф 100 ₽, он ушёл.');
+updateHud();
+} else {
+trainState.fineCooldown = 15;
+showToast('👮 Нет билета и денег! Контролёр высадил вас на платформу.');
+player.vehicle = null;
+player.pos.set(7.5, 2.8, targetSt.z);
+}
+} else {
+showToast('🤫 Контролёр прошёл мимо и не заметил вас!');
+}
+}
+}
+// 4. Движение игрока
+let moveForward = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) - joyVec.y;
+let moveRight = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + joyVec.x;
+const isSprinting = keys.ShiftLeft || keys.ShiftRight || mobileSprint;
+const speed = player.isCrouching ? 2.4 : (isSprinting ? 7.2 : 4.3);
+const forwardVec = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+const rightVec = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
+const moveDelta = new THREE.Vector3()
+.addScaledVector(forwardVec, moveForward)
+.addScaledVector(rightVec, moveRight);
+if (moveDelta.lengthSq() > 0.001) {
+moveDelta.normalize().multiplyScalar(speed * dt);
+let nextX = player.pos.x + moveDelta.x;
+let nextZ = player.pos.z + moveDelta.z;
+if (player.vehicle === 'bus') {
+nextX = Math.max(-19.45, Math.min(-17.55, nextX));
+nextZ = Math.max(busState.z - 2.9, Math.min(busState.z + 2.9, nextZ));
+player.pos.x = nextX;
+player.pos.z = nextZ;
+} else if (player.vehicle === 'train') {
+nextX = Math.max(10.85, Math.min(13.15, nextX));
+nextZ = Math.max(trainState.z - 27.5, Math.min(trainState.z + 27.5, nextZ));
+player.pos.x = nextX;
+player.pos.z = nextZ;
+} else {
+if (!checkColliders(nextX, nextZ)) {
+player.pos.x = nextX;
+player.pos.z = nextZ;
+}
+let onPlatform = false;
+for (let i = 0; i < STATIONS.length; i++) {
+const st = STATIONS[i];
+if (player.pos.x > 3.2 && player.pos.x < 9.8 && Math.abs(player.pos.z - st.z) < 28.5) {
+onPlatform = true;
+break;
+}
+}
+const groundY = onPlatform ? 1.1 : 0;
+const eyeOffset = player.isCrouching ? 1.05 : 1.72;
+player.pos.y += (groundY + eyeOffset - player.pos.y) * 12 * dt;
+stepTimer += moveDelta.length();
+if (stepTimer > 2.1) {
+stepTimer = 0;
+playSnowStep();
+}
+}
+}
+// 5. Контекстные подсказки
+const contextBtns = new Array();
+if (player.vehicle === 'bus') {
+if (busState.doorsOpen) {
+contextBtns.push({
+label: '🚪 Выйти из ПАЗ-3205',
+fn: function() {
+player.vehicle = null;
+player.pos.set(-16.2, 1.72, busState.z + 1.8);
+}
+});
+}
+} else if (player.vehicle === 'train') {
+if (trainState.doorsOpen) {
+contextBtns.push({
+label: '🚪 Выйти (' + targetSt.name + ')',
+fn: function() {
+player.vehicle = null;
+player.pos.set(8.6, 2.82, player.pos.z);
+}
+});
+}
+} else {
+if (busState.doorsOpen && player.pos.distanceTo(new THREE.Vector3(-17.1, 1.5, busState.z + 1.8)) < 3.4) {
+contextBtns.push({
+label: '🚌 Войти в ПАЗ-3205',
+fn: function() {
+player.vehicle = 'bus';
+player.pos.set(-18.5, 2.45, busState.z + 1.2);
+showToast('Вы зашли в тёплый салон автобуса ПАЗ-3205');
+}
+});
+}
+if (trainState.doorsOpen && player.pos.x > 7.2 && player.pos.x < 10.6 && Math.abs(player.pos.z - trainState.z) < 27) {
+contextBtns.push({
+label: '🚆 Войти в ' + currentTrainType,
+fn: function() {
+player.vehicle = 'train';
+player.pos.set(12.0, 2.95, player.pos.z);
+showToast('Вы в вагоне ' + currentTrainType + '. Остерегайтесь контролёра, если нет «Единого»!');
+}
+});
+}
+for (let i = 0; i < ticketMachines.length; i++) {
+const tm = ticketMachines[i];
+if (player.pos.distanceTo(tm) < 3.0) {
+contextBtns.push({
+label: '🎫 Купить «Единый» (65 ₽)',
+fn: function() {
+if (player.hasEdiny) {
+showToast('У вас уже есть действующая карта «Единый»!');
+} else if (player.money >= 65) {
+player.money -= 65;
+player.hasEdiny = true;
+updateHud();
+showToast('✅ Вы купили карту «Единый» за 65 ₽!');
+} else {
+showToast('Недостаточно рублей! Попросите у мамы.');
+}
+}
+});
+break;
+}
+}
+for (let i = 0; i < kiosks.length; i++) {
+const k = kiosks[i];
+if (player.pos.distanceTo(k.pos) < 3.2) {
+contextBtns.push({
+label: '☕ Кофе и выпечка (90 ₽)',
+fn: function() {
+if (player.money >= 90) {
+player.money -= 90;
+updateHud();
+showToast('☕ Вы купили горячий кофе и свежую слойку!');
+} else {
+showToast('Не хватает денег (нужно 90 ₽). Напишите маме!');
+}
+}
+});
+break;
+}
+}
+}
+setContextActions(contextBtns);
+// 6. Камера и телефон
+camera.position.copy(player.pos);
+camera.rotation.order = 'YXZ';
+camera.rotation.y = player.yaw;
+camera.rotation.x = player.pitch;
+if (phoneRig.visible) {
+const bob = moveDelta.lengthSq() > 0.0001 ? Math.sin(now * 0.009) * 0.006 : 0;
+phoneRig.position.y = -0.11 + bob;
+}
+// 7. Снег
+const sp = snowGeo.attributes.position.array;
+for (let i = 0; i < snowCount; i++) {
+sp[i * 3 + 1] -= 2.4 * dt;
+sp[i * 3] += Math.sin(now * 0.001 + i) * 0.3 * dt;
+if (sp[i * 3 + 1] < 0) {
+sp[i * 3] = player.pos.x + (Math.random() - 0.5) * 70;
+sp[i * 3 + 1] = 22;
+sp[i * 3 + 2] = player.pos.z + (Math.random() - 0.5) * 70;
+}
+}
+snowGeo.attributes.position.needsUpdate = true;
+// 8. Табло станций
+boardUpdateTimer += dt;
+if (boardUpdateTimer >= 1.0) {
+boardUpdateTimer = 0;
+updateHud();
+let nearestSt = STATIONS[0];
+let minD = Infinity;
+STATIONS.forEach(function(s) {
+const d = Math.abs(player.pos.z - s.z);
+if (d < minD) { minD = d; nearestSt = s; }
+});
+document.getElementById('hud-location').textContent =
+minD < 45 ? ('Станция: ' + nearestSt.name) : ('Квартал у ст. ' + nearestSt.name);
+stationBoards.forEach(function(b) {
+const dz = b.station.z - trainState.z;
+let status = 'В ПУТИ';
+let timerStr = '';
+if (trainState.state === 'STOPPED' && Math.abs(dz) < 2) {
+status = currentTrainType + ' ПОСАДКА';
+timerStr = Math.ceil(trainState.stopTimer) + 'с';
+} else if (dz > 0) {
+const eta = Math.max(1, Math.round(dz / 18));
+status = 'ПРИБ. ' + currentTrainType;
+timerStr = '~' + eta + 'с';
+} else {
+status = 'ОТПРАВИЛСЯ';
+timerStr = '--:--';
+}
+b.mesh.material.map.dispose();
+b.mesh.material.map = createBoardTexture(b.station.name, status, timerStr);
+});
+}
+renderer.render(scene, camera);
+}
+window.addEventListener('resize', function() {
+camera.aspect = window.innerWidth / window.innerHeight;
+camera.updateProjectionMatrix();
+renderer.setSize(window.innerWidth, window.innerHeight);
+});
+gameReady = true;
+updateHud();
+requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>
