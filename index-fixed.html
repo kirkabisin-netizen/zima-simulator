@@ -233,6 +233,32 @@
   const startBtn = document.getElementById('btn-start');
   const modalDesc = document.getElementById('modal-desc');
 
+  // Показываем ошибки JavaScript прямо в стартовом окне приложения.
+  function showDebugError(label, detail) {
+    modalDesc.innerHTML = '';
+    const strong = document.createElement('b');
+    strong.style.color = '#ff7b6b';
+    strong.textContent = label;
+    const message = document.createElement('div');
+    message.style.marginTop = '6px';
+    message.style.whiteSpace = 'pre-wrap';
+    message.style.overflowWrap = 'anywhere';
+    message.textContent = String(detail || 'Подробности ошибки отсутствуют');
+    modalDesc.appendChild(strong);
+    modalDesc.appendChild(message);
+  }
+
+  window.addEventListener('error', function(event) {
+    showDebugError('Ошибка JavaScript:', (event.message || 'Неизвестная ошибка') +
+      (event.filename ? '\\n' + event.filename.split('/').pop() : '') +
+      (event.lineno ? ':' + event.lineno : ''));
+  });
+
+  window.addEventListener('unhandledrejection', function(event) {
+    const reason = event.reason && event.reason.message ? event.reason.message : event.reason;
+    showDebugError('Ошибка асинхронной операции:', reason);
+  });
+
   let isPaused = true;
   let gameReady = false;
   let rendererRef = null;
@@ -241,7 +267,8 @@
   function handleStartClick(e) {
     if (e && e.cancelable) e.preventDefault();
     if (!gameReady) {
-      modalDesc.innerHTML = '<b style="color:#ff7b6b;">3D-сцена не инициализирована.</b><br>Проверьте поддержку WebGL и ошибки JavaScript.';
+      showDebugError('Нажатие получено, но игра не готова.',
+        'Кнопка работает. Инициализация 3D-сцены не завершилась. Выше должна быть показана ошибка JavaScript, если она возникла.');
       return;
     }
     initAudio();
@@ -259,6 +286,9 @@
     } catch (err) {}
   }
 
+  startBtn.addEventListener('pointerdown', function() {
+    modalDesc.textContent = 'Нажатие на кнопку зарегистрировано. Проверяю запуск игры...';
+  });
   startBtn.addEventListener('click', handleStartClick);
 
   if (typeof THREE === 'undefined') {
