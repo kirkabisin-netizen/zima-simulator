@@ -228,13 +228,42 @@
 
 <script src="three.min.js"></script>
 <script>
-window.addEventListener('DOMContentLoaded', () => {
+(function() {
   const overlay = document.getElementById('overlay');
   const startBtn = document.getElementById('btn-start');
+  const modalDesc = document.getElementById('modal-desc');
+
+  let isPaused = true;
+  let gameReady = false;
+  let rendererRef = null;
+
+  // Сразу вешаем обработчик на кнопку, чтобы она работала в любом случае
+  function handleStartClick(e) {
+    if (e && e.cancelable) e.preventDefault();
+    if (!gameReady) {
+      modalDesc.innerHTML = '<b style="color:#ff7b6b;">Ошибка запуска 3D:</b> проверьте, что файл <code>three.min.js</code> лежит рядом с <code>index.html</code>.';
+      return;
+    }
+    initAudio();
+    isPaused = false;
+    overlay.style.display = 'none';
+    try {
+      if (screen.orientation && screen.orientation.lock) {
+        screen.orientation.lock('landscape').catch(function() {});
+      }
+    } catch (err) {}
+    try {
+      if (rendererRef && document.pointerLockElement !== rendererRef.domElement && !('ontouchstart' in window)) {
+        rendererRef.domElement.requestPointerLock();
+      }
+    } catch (err) {}
+  }
+
+  startBtn.addEventListener('click', handleStartClick);
+  startBtn.addEventListener('touchend', handleStartClick, { passive: false });
 
   if (typeof THREE === 'undefined') {
-    document.getElementById('modal-desc').innerHTML =
-      '<b>Файл three.min.js не найден!</b><br>Убедитесь, что при сборке APK файл <code>three.min.js</code> скопировался в папку <code>www/</code>.';
+    modalDesc.innerHTML = '<b style="color:#ff7b6b;">Файл three.min.js не загружен!</b><br>Убедитесь, что в <code>build.yml</code> файл скопировался в папку <code>www/</code>.';
     return;
   }
 
@@ -253,39 +282,33 @@ window.addEventListener('DOMContentLoaded', () => {
       if (audioCtx && audioCtx.state === 'suspended') {
         audioCtx.resume();
       }
-    } catch (e) {}
-  }
-
-  function startAmbience() {
-    if (!audioCtx) return;
-    const bufferSize = audioCtx.sampleRate * 2;
-    const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
-    const output = noiseBuffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) output[i] = Math.random() * 2 - 1;
-
-    const whiteNoise = audioCtx.createBufferSource();
-    whiteNoise.buffer = noiseBuffer;
-    whiteNoise.loop = true;
-
-    const filter = audioCtx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = 180;
-
-    const gain = audioCtx.createGain();
-    gain.gain.value = 0.045;
-
-    whiteNoise.connect(filter);
-    filter.connect(gain);
-    gain.connect(audioCtx.destination);
-    whiteNoise.start(0);
-  }
-
-  function playSnowStep() {
-    if (!audioCtx || isPaused) return;
-    const dur = 0.11;
-    const buf = audioCtx.createBuffer(1, audioCtx.sampleRate * dur, audioCtx.sampleRate);
-    const data = buf.getChannelData(0);
 Используйте код с осторожностью.
+} catch (e) {}
+}
+function startAmbience() {
+if (!audioCtx) return;
+const bufferSize = audioCtx.sampleRate * 2;
+const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+const output = noiseBuffer.getChannelData(0);
+for (let i = 0; i < bufferSize; i++) output[i] = Math.random() * 2 - 1;
+const whiteNoise = audioCtx.createBufferSource();
+whiteNoise.buffer = noiseBuffer;
+whiteNoise.loop = true;
+const filter = audioCtx.createBiquadFilter();
+filter.type = 'lowpass';
+filter.frequency.value = 180;
+const gain = audioCtx.createGain();
+gain.gain.value = 0.045;
+whiteNoise.connect(filter);
+filter.connect(gain);
+gain.connect(audioCtx.destination);
+whiteNoise.start(0);
+}
+function playSnowStep() {
+if (!audioCtx || isPaused) return;
+const dur = 0.11;
+const buf = audioCtx.createBuffer(1, audioCtx.sampleRate * dur, audioCtx.sampleRate);
+const data = buf.getChannelData(0);
 for (let i = 0; i < data.length; i++) {
 const env = Math.sin((i / data.length) * Math.PI);
 data[i] = (Math.random() * 2 - 1) * env;
@@ -305,7 +328,7 @@ function playHorn(isEp2d) {
 if (!audioCtx || isPaused) return;
 const now = audioCtx.currentTime;
 const freqs = isEp2d ? new Array(370, 466) : new Array(293, 369);
-freqs.forEach(f => {
+freqs.forEach(function(f) {
 const osc = audioCtx.createOscillator();
 const g = audioCtx.createGain();
 osc.type = 'sawtooth';
@@ -321,7 +344,7 @@ function playNotifySound() {
 if (!audioCtx) return;
 const now = audioCtx.currentTime;
 const notes = new Array(587.33, 880);
-notes.forEach((f, idx) => {
+notes.forEach(function(f, idx) {
 const osc = audioCtx.createOscillator();
 const g = audioCtx.createGain();
 osc.type = 'sine';
@@ -342,6 +365,7 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 renderer.shadowMap.enabled = false;
 document.body.appendChild(renderer.domElement);
+rendererRef = renderer;
 const ambientLight = new THREE.AmbientLight(0x3a4b6e, 0.85);
 scene.add(ambientLight);
 const moonLight = new THREE.DirectionalLight(0x7c98cc, 0.55);
@@ -354,9 +378,9 @@ c.width = 256; c.height = 256;
 const ctx = c.getContext('2d');
 ctx.fillStyle = '#1b1f27';
 ctx.fillRect(0, 0, 256, 256);
-for (let i = 0; i < 2500; i++) {
+for (let i = 0; i < 2000; i++) {
 const v = 22 + Math.floor(Math.random() * 26);
-ctx.fillStyle = rgb(${v},${v+2},${v+6});
+ctx.fillStyle = 'rgb(' + v + ',' + (v + 2) + ',' + (v + 6) + ')';
 ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
 }
 ctx.fillStyle = 'rgba(200, 215, 235, 0.12)';
@@ -373,9 +397,9 @@ c.width = 256; c.height = 256;
 const ctx = c.getContext('2d');
 ctx.fillStyle = '#cfd9e6';
 ctx.fillRect(0, 0, 256, 256);
-for (let i = 0; i < 1800; i++) {
+for (let i = 0; i < 1500; i++) {
 const v = 195 + Math.floor(Math.random() * 45);
-ctx.fillStyle = rgb(${v},${v+5},${v+12});
+ctx.fillStyle = 'rgb(' + v + ',' + (v + 5) + ',' + (v + 12) + ')';
 ctx.fillRect(Math.random() * 256, Math.random() * 256, 3, 3);
 }
 const tex = new THREE.CanvasTexture(c);
@@ -424,7 +448,7 @@ mainRoad.rotation.x = -Math.PI / 2;
 mainRoad.position.set(-22, 0.03, 0);
 scene.add(mainRoad);
 const crossZList = new Array(-220, -70, 80, 230);
-crossZList.forEach(zPos => {
+crossZList.forEach(function(zPos) {
 const crossRoad = new THREE.Mesh(new THREE.PlaneGeometry(180, 12), asphaltMat);
 crossRoad.rotation.x = -Math.PI / 2;
 crossRoad.position.set(-80, 0.025, zPos);
@@ -435,7 +459,7 @@ ballast.position.set(12, 0.2, 0);
 scene.add(ballast);
 const railMat = new THREE.MeshStandardMaterial({ color: 0x8a95a5, metalness: 0.8, roughness: 0.25 });
 const railXList = new Array(11.24, 12.76);
-railXList.forEach(rx => {
+railXList.forEach(function(rx) {
 const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.18, 900), railMat);
 rail.position.set(rx, 0.48, 0);
 scene.add(rail);
@@ -481,7 +505,7 @@ ctx.fillStyle = '#ffd166';
 ctx.fillText(timerText, 340, 84);
 return new THREE.CanvasTexture(c);
 }
-STATIONS.forEach(st => {
+STATIONS.forEach(function(st) {
 const platGroup = new THREE.Group();
 platGroup.position.set(6.5, 0, st.z);
 const plat = new THREE.Mesh(new THREE.BoxGeometry(6.5, 1.1, 56), new THREE.MeshStandardMaterial({ color: 0x676e78, roughness: 0.85 }));
@@ -546,7 +570,7 @@ const lampPostMat = new THREE.MeshStandardMaterial({ color: 0x262c36, metalness:
 const lampBulbMat = new THREE.MeshBasicMaterial({ color: 0xffdca8 });
 const lampXList = new Array(-14.5, -29.5);
 for (let z = -280; z <= 280; z += 35) {
-lampXList.forEach(lx => {
+lampXList.forEach(function(lx) {
 const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.16, 6.2, 6), lampPostMat);
 post.position.set(lx, 3.1, z);
 scene.add(post);
@@ -566,7 +590,7 @@ const kioskPositions = new Array(
 { x: -13, z: 98, label: 'Горячий кофе' },
 { x: -13, z: 248, label: 'Выпечка 24ч' }
 );
-kioskPositions.forEach(kp => {
+kioskPositions.forEach(function(kp) {
 const kg = new THREE.Group();
 kg.position.set(kp.x, 0, kp.z);
 const body = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.7, 4.6), new THREE.MeshStandardMaterial({ color: 0x2c3e50, roughness: 0.6 }));
@@ -632,7 +656,7 @@ const wheelCoords = new Array(
 { x: -1.05, z: -2.0 },
 { x: 1.05, z: -2.0 }
 );
-wheelCoords.forEach(wc => {
+wheelCoords.forEach(function(wc) {
 const w = new THREE.Mesh(wheelGeo, wheelMat);
 w.rotation.z = Math.PI / 2;
 w.position.set(wc.x, 0.45, wc.z);
@@ -644,7 +668,7 @@ busGroup.add(busLight);
 busGroup.position.set(-18.5, 0, -260);
 scene.add(busGroup);
 const busStopsZ = new Array(-220, -70, 80, 230);
-busStopsZ.forEach(sz => {
+busStopsZ.forEach(function(sz) {
 const signPost = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.8, 6), poleMat);
 signPost.position.set(-15.2, 1.4, sz);
 scene.add(signPost);
@@ -710,7 +734,7 @@ car.add(segBack);
 const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.45, CAR_LEN), trainStripeMat);
 stripe.position.set(-1.41, 2.0, 0);
 car.add(stripe);
-doorPositionsZ.forEach(dz => {
+doorPositionsZ.forEach(function(dz) {
 const dLeft = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.15, 0.68), trainStripeMat);
 dLeft.position.set(-1.36, 2.3, dz + 0.35);
 car.add(dLeft);
@@ -875,7 +899,6 @@ hasEdiny: false,
 phoneOut: false,
 gameMinutes: 21 * 60 + 15
 };
-let isPaused = true;
 const keys = {};
 let joyVec = { x: 0, y: 0 };
 const toastEl = document.getElementById('toast');
@@ -884,13 +907,13 @@ function showToast(msg) {
 toastEl.textContent = msg;
 toastEl.classList.add('show');
 clearTimeout(toastTimeout);
-toastTimeout = setTimeout(() => toastEl.classList.remove('show'), 3200);
+toastTimeout = setTimeout(function() { toastEl.classList.remove('show'); }, 3200);
 }
 function updateHud() {
 const hh = String(Math.floor(player.gameMinutes / 60) % 24).padStart(2, '0');
 const mm = String(Math.floor(player.gameMinutes % 60)).padStart(2, '0');
-document.getElementById('hud-time').textContent = ${hh}:${mm};
-document.getElementById('hud-money').textContent = ${player.money} ₽;
+document.getElementById('hud-time').textContent = hh + ':' + mm;
+document.getElementById('hud-money').textContent = player.money + ' ₽';
 const tBadge = document.getElementById('hud-ticket');
 if (player.hasEdiny) {
 tBadge.textContent = 'Карта «Единый» ✓';
@@ -899,28 +922,8 @@ tBadge.className = 'badge-ticket ticket-yes';
 tBadge.textContent = 'Нет «Единого»';
 tBadge.className = 'badge-ticket ticket-no';
 }
-if (phoneRig.visible) redrawPhoneScreen(${hh}:${mm});
+if (phoneRig.visible) redrawPhoneScreen(hh + ':' + mm);
 }
-function startGame() {
-initAudio();
-isPaused = false;
-overlay.style.display = 'none';
-try {
-if (screen.orientation && screen.orientation.lock) {
-screen.orientation.lock('landscape').catch(() => {});
-}
-} catch (e) {}
-try {
-if (document.pointerLockElement !== renderer.domElement && !('ontouchstart' in window)) {
-renderer.domElement.requestPointerLock();
-}
-} catch (e) {}
-}
-startBtn.addEventListener('click', startGame);
-startBtn.addEventListener('touchend', (e) => {
-e.preventDefault();
-startGame();
-}, { passive: false });
 function togglePause() {
 isPaused = !isPaused;
 if (isPaused) {
@@ -941,7 +944,7 @@ document.getElementById('btn-phone').addEventListener('click', togglePhone);
 let momCooldown = 0;
 function textMom() {
 if (momCooldown > 0) {
-showToast(Мама недавно переводила деньги. Подождите ${Math.ceil(momCooldown)} сек.);
+showToast('Мама недавно переводила деньги. Подождите ' + Math.ceil(momCooldown) + ' сек.');
 return;
 }
 momCooldown = 25;
@@ -960,22 +963,22 @@ showToast('💬 Мама перевела +150 ₽! Проверьте экра�
 }
 document.getElementById('btn-mom').addEventListener('click', textMom);
 const crouchBtn = document.getElementById('btn-crouch');
-crouchBtn.addEventListener('click', () => {
+crouchBtn.addEventListener('click', function() {
 player.isCrouching = !player.isCrouching;
 crouchBtn.classList.toggle('active', player.isCrouching);
-showToast(player.isCrouching ? 'Вы пригнулись (ниже заметность для контролёра)' : 'Вы встали в полный рост');
+showToast(player
+.isCrouching ? 'Вы пригнулись (ниже заметность для контролёра)' : 'Вы встали в полный рост');
 });
 let mobileSprint = false;
 const sprintBtn = document.getElementById('btn-sprint');
-sprintBtn.addEventListener('click', () => {
+sprintBtn.addEventListener('click', function() {
 mobileSprint = !mobileSprint;
 sprintBtn.classList.toggle('active', mobileSprint);
 });
-document.getElementById('btn-action-pad').
-addEventListener('click', () => {
+document.getElementById('btn-action-pad').addEventListener('click', function() {
 triggerContextAction();
 });
-window.addEventListener('keydown', e => {
+window.addEventListener('keydown', function(e) {
 keys[e.code] = true;
 if (e.code === 'Escape' || e.code === 'KeyP') togglePause();
 if (e.code === 'KeyT') togglePhone();
@@ -986,13 +989,13 @@ crouchBtn.classList.toggle('active', player.isCrouching);
 }
 if (e.code === 'KeyE') triggerContextAction();
 });
-window.addEventListener('keyup', e => { keys[e.code] = false; });
-renderer.domElement.addEventListener('click', () => {
+window.addEventListener('keyup', function(e) { keys[e.code] = false; });
+renderer.domElement.addEventListener('click', function() {
 if (!isPaused && document.pointerLockElement !== renderer.domElement) {
 try { renderer.domElement.requestPointerLock(); } catch (e) {}
 }
 });
-window.addEventListener('mousemove', e => {
+window.addEventListener('mousemove', function(e) {
 if (isPaused) return;
 if (document.pointerLockElement === renderer.domElement) {
 player.yaw -= e.movementX * 0.0022;
@@ -1005,21 +1008,21 @@ const joyKnob = document.getElementById('joystick-knob');
 let joyTouchId = null;
 let lookTouchId = null;
 let lastLookX = 0, lastLookY = 0;
-joyZone.addEventListener('touchstart', e => {
+joyZone.addEventListener('touchstart', function(e) {
 e.preventDefault();
 const t = e.changedTouches.item(0);
 if (!t) return;
 joyTouchId = t.identifier;
 updateJoystick(t);
 }, { passive: false });
-joyZone.addEventListener('touchmove', e => {
+joyZone.addEventListener('touchmove', function(e) {
 e.preventDefault();
 for (let i = 0; i < e.changedTouches.length; i++) {
 const t = e.changedTouches.item(i);
 if (t && t.identifier === joyTouchId) updateJoystick(t);
 }
 }, { passive: false });
-joyZone.addEventListener('touchend', e => {
+joyZone.addEventListener('touchend', function(e) {
 for (let i = 0; i < e.changedTouches.length; i++) {
 const t = e.changedTouches.item(i);
 if (t && t.identifier === joyTouchId) {
@@ -1038,11 +1041,11 @@ let dy = touch.clientY - cy;
 const maxR = 38;
 const dist = Math.hypot(dx, dy);
 if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
-joyKnob.style.transform = translate(${dx}px, ${dy}px);
+joyKnob.style.transform = 'translate(' + dx + 'px, ' + dy + 'px)';
 joyVec.x = dx / maxR;
 joyVec.y = dy / maxR;
 }
-renderer.domElement.addEventListener('touchstart', e => {
+renderer.domElement.addEventListener('touchstart', function(e) {
 for (let i = 0; i < e.changedTouches.length; i++) {
 const t = e.changedTouches.item(i);
 if (t && lookTouchId === null && t.clientX > window.innerWidth * 0.28) {
@@ -1052,7 +1055,7 @@ lastLookY = t.clientY;
 }
 }
 }, { passive: true });
-renderer.domElement.addEventListener('touchmove', e => {
+renderer.domElement.addEventListener('touchmove', function(e) {
 if (isPaused) return;
 for (let i = 0; i < e.changedTouches.length; i++) {
 const t = e.changedTouches.item(i);
@@ -1066,7 +1069,7 @@ player.pitch = Math.max(-1.35, Math.min(1.35, player.pitch - dy * 0.0055));
 }
 }
 }, { passive: true });
-renderer.domElement.addEventListener('touchend', e => {
+renderer.domElement.addEventListener('touchend', function(e) {
 for (let i = 0; i < e.changedTouches.length; i++) {
 const t = e.changedTouches.item(i);
 if (t && t.identifier === lookTouchId) lookTouchId = null;
@@ -1081,7 +1084,7 @@ actionBar.innerHTML = '';
 const firstBtn = buttons.at(0);
 activeContextCallback = firstBtn ? firstBtn.fn : null;
 actionPadBtn.classList.toggle('active', buttons.length > 0);
-buttons.forEach(b => {
+buttons.forEach(function(b) {
 const btn = document.createElement('button');
 btn.type = 'button';
 btn.className = 'btn btn-accent';
@@ -1129,7 +1132,7 @@ busState.doorsOpen = false;
 } else {
 busState.doorsOpen = false;
 let nearStopIdx = -1;
-busStopsZ.forEach((sz, idx) => {
+busStopsZ.forEach(function(sz, idx) {
 if (Math.abs(busState.z - sz) < 2.2 && busState.lastStopIdx !== idx) {
 nearStopIdx = idx;
 }
@@ -1210,7 +1213,7 @@ trainState.state = 'APPROACHING';
 }
 trainGroup.position.z = trainState.z;
 const doorOffset = trainState.doorsOpen ? 0.62 : 0;
-trainDoors.forEach(d => {
+trainDoors.forEach(function(d) {
 d.left.position.z = d.baseZ + 0.35 + doorOffset;
 d.right.position.z = d.baseZ - 0.35 - doorOffset;
 });
@@ -1299,7 +1302,7 @@ if (player.vehicle === 'bus') {
 if (busState.doorsOpen) {
 contextBtns.push({
 label: '🚪 Выйти из ПАЗ-3205',
-fn: () => {
+fn: function() {
 player.vehicle = null;
 player.pos.set(-16.2, 1.72, busState.z + 1.8);
 }
@@ -1308,8 +1311,8 @@ player.pos.set(-16.2, 1.72, busState.z + 1.8);
 } else if (player.vehicle === 'train') {
 if (trainState.doorsOpen) {
 contextBtns.push({
-label: 🚪 Выйти (${targetSt.name}),
-fn: () => {
+label: '🚪 Выйти (' + targetSt.name + ')',
+fn: function() {
 player.vehicle = null;
 player.pos.set(8.6, 2.82, player.pos.z);
 }
@@ -1319,7 +1322,7 @@ player.pos.set(8.6, 2.82, player.pos.z);
 if (busState.doorsOpen && player.pos.distanceTo(new THREE.Vector3(-17.1, 1.5, busState.z + 1.8)) < 3.4) {
 contextBtns.push({
 label: '🚌 Войти в ПАЗ-3205',
-fn: () => {
+fn: function() {
 player.vehicle = 'bus';
 player.pos.set(-18.5, 2.45, busState.z + 1.2);
 showToast('Вы зашли в тёплый салон автобуса ПАЗ-3205');
@@ -1328,11 +1331,11 @@ showToast('Вы зашли в тёплый салон автобуса ПАЗ-32
 }
 if (trainState.doorsOpen && player.pos.x > 7.2 && player.pos.x < 10.6 && Math.abs(player.pos.z - trainState.z) < 27) {
 contextBtns.push({
-label: 🚆 Войти в ${currentTrainType},
-fn: () => {
+label: '🚆 Войти в ' + currentTrainType,
+fn: function() {
 player.vehicle = 'train';
 player.pos.set(12.0, 2.95, player.pos.z);
-showToast(Вы в вагоне ${currentTrainType}. Остерегайтесь контролёра, если нет «Единого»!);
+showToast('Вы в вагоне ' + currentTrainType + '. Остерегайтесь контролёра, если нет «Единого»!');
 }
 });
 }
@@ -1341,7 +1344,7 @@ const tm = ticketMachines.at(i);
 if (player.pos.distanceTo(tm) < 3.0) {
 contextBtns.push({
 label: '🎫 Купить «Единый» (65 ₽)',
-fn: () => {
+fn: function() {
 if (player.hasEdiny) {
 showToast('У вас уже есть действующая карта «Единый»!');
 } else if (player.money >= 65) {
@@ -1362,7 +1365,7 @@ const k = kiosks.at(i);
 if (player.pos.distanceTo(k.pos) < 3.2) {
 contextBtns.push({
 label: '☕ Кофе и выпечка (90 ₽)',
-fn: () => {
+fn: function() {
 if (player.money >= 90) {
 player.money -= 90;
 updateHud();
@@ -1405,25 +1408,25 @@ boardUpdateTimer = 0;
 updateHud();
 let nearestSt = STATIONS.at(0);
 let minD = Infinity;
-STATIONS.forEach(s => {
+STATIONS.forEach(function(s) {
 const d = Math.abs(player.pos.z - s.z);
 if (d < minD) { minD = d; nearestSt = s; }
 });
 document.getElementById('hud-location').textContent =
-minD < 45 ? Станция: ${nearestSt.name} : Квартал у ст. ${nearestSt.name};
-stationBoards.forEach(b => {
+minD < 45 ? ('Станция: ' + nearestSt.name) : ('Квартал у ст. ' + nearestSt.name);
+stationBoards.forEach(function(b) {
 const dz = b.station.z - trainState.z;
 let status = 'В ПУТИ';
 let timerStr = '';
 if (trainState.state === 'STOPPED' && Math.abs(dz) < 2) {
-status = ${currentTrainType} ПОСАДКА;
-timerStr = ${Math.ceil(trainState.stopTimer)}с;
+status = currentTrainType + ' ПОСАДКА';
+timerStr = Math.ceil(trainState.stopTimer) + 'с';
 } else if (dz > 0) {
 const eta = Math.max(1, Math.round(dz / 18));
-status = ПРИБ. ${currentTrainType};
-timerStr = ~${eta}с;
+status = 'ПРИБ. ' + currentTrainType;
+timerStr = '~' + eta + 'с';
 } else {
-status = ОТПРАВИЛСЯ;
+status = 'ОТПРАВИЛСЯ';
 timerStr = '--:--';
 }
 b.mesh.material.map.dispose();
@@ -1432,14 +1435,15 @@ b.mesh.material.map = createBoardTexture(b.station.name, status, timerStr);
 }
 renderer.render(scene, camera);
 }
-window.addEventListener('resize', () => {
+window.addEventListener('resize', function() {
 camera.aspect = window.innerWidth / window.innerHeight;
 camera.updateProjectionMatrix();
 renderer.setSize(window.innerWidth, window.innerHeight);
 });
+gameReady = true;
 updateHud();
 requestAnimationFrame(animate);
-});
+})();
 </script>
 </body>
 </html>
